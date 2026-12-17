@@ -795,6 +795,31 @@ func TestNormalizeRequestReasoningMetadataTracksOnlyExplicitCanonicalValues(t *t
 	}
 }
 
+func TestNormalizeGrok47KeepsRequiredHostedSearch(t *testing.T) {
+	spec, ok := Resolve("grok-4.7")
+	if !ok {
+		t.Fatal("grok-4.7 missing")
+	}
+	for _, tool := range []string{"web_search", "x_search"} {
+		t.Run(tool, func(t *testing.T) {
+			body, err := normalizeRequest([]byte(`{"input":"hello","tools":[{"type":"`+tool+`"}],"tool_choice":"required"}`), spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var payload struct {
+				Tools      []struct{ Type string }
+				ToolChoice string `json:"tool_choice"`
+			}
+			if err := json.Unmarshal(body, &payload); err != nil {
+				t.Fatal(err)
+			}
+			if len(payload.Tools) != 1 || payload.Tools[0].Type != tool || payload.ToolChoice != "required" {
+				t.Fatalf("hosted search was not preserved: %s", body)
+			}
+		})
+	}
+}
+
 func TestNormalizeGrok47ReasoningUsesUpstreamDefault(t *testing.T) {
 	spec, ok := Resolve("grok-4.7")
 	if !ok {
@@ -859,7 +884,7 @@ func TestNormalizeRequestAppliesConsoleCompatibilityBoundary(t *testing.T) {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload["response_format"] != nil || payload["reasoning"] != nil || payload["tool_choice"] != "auto" {
+	if payload["response_format"] != nil || payload["reasoning"] != nil || payload["tool_choice"] != "required" {
 		t.Fatalf("payload boundary = %#v", payload)
 	}
 	include, _ := payload["include"].([]any)

@@ -1193,6 +1193,54 @@ func TestOrderConversationRouteTargetsIsSessionStableAndProviderScoped(t *testin
 	}
 }
 
+func TestConversationToolRequirementsRouteByProviderCapability(t *testing.T) {
+	routes := []modeldomain.Route{
+		{ID: 10, Provider: account.ProviderBuild},
+		{ID: 20, Provider: account.ProviderWeb},
+		{ID: 30, Provider: account.ProviderConsole},
+	}
+	requirements := parseConversationToolRequirements([]byte(`{
+		"tools":[{"type":"web_search"},{"type":"x_search"}],
+		"tool_choice":"required"
+	}`))
+	if !requirements.xSearch || !requirements.requiredWebSearch {
+		t.Fatalf("requirements = %#v", requirements)
+	}
+	filtered := filterConversationRoutesForTools(routes, requirements)
+	if len(filtered) != 2 || filtered[0].Provider != account.ProviderBuild || filtered[1].Provider != account.ProviderConsole {
+		t.Fatalf("x_search routes = %#v", filtered)
+	}
+	ordered := orderConversationRouteTargetsForTools(routes, "session", conversationToolRequirements{requiredWebSearch: true})
+	if ordered[0].Provider != account.ProviderBuild || ordered[1].Provider != account.ProviderConsole || ordered[2].Provider != account.ProviderWeb {
+		t.Fatalf("required web_search order = %#v", ordered)
+	}
+	disabled := parseConversationToolRequirements([]byte(`{"tools":[{"type":"x_search"}],"tool_choice":"none"}`))
+	if len(filterConversationRoutesForTools(routes, disabled)) != len(routes) {
+		t.Fatalf("disabled tools changed route eligibility: %#v", disabled)
+	}
+}
+
+func TestSearchRoutesUseConsoleUpstreamModelCapability(t *testing.T) {
+	build := modeldomain.Route{ID: 10, Provider: account.ProviderBuild, UpstreamModel: "grok-4.5"}
+	noSearch := modeldomain.Route{ID: 20, PublicID: "Console/custom-alias", Provider: account.ProviderConsole, UpstreamModel: "Console/grok-4.5"}
+	search := modeldomain.Route{ID: 30, Provider: account.ProviderConsole, UpstreamModel: "grok-4.7"}
+	routes := []modeldomain.Route{noSearch, search, build}
+	for _, requirements := range []conversationToolRequirements{{xSearch: true}, {requiredWebSearch: true}} {
+		filtered := filterConversationRoutesForTools(routes, requirements)
+		ordered := orderConversationRouteTargetsForTools(filtered, "session", requirements)
+		if len(ordered) != 2 || ordered[0].ID != build.ID || ordered[1].ID != search.ID {
+			t.Fatalf("search routes for %#v = %#v", requirements, ordered)
+		}
+		if got := filterConversationRoutesForTools([]modeldomain.Route{noSearch}, requirements); len(got) != 0 {
+			t.Fatalf("unsupported pinned Console route survived for %#v: %#v", requirements, got)
+		}
+	}
+	ordinary := filterConversationRoutesForTools(routes, conversationToolRequirements{})
+	if len(ordinary) != len(routes) || ordinary[0].ID != noSearch.ID {
+		t.Fatalf("ordinary requests must retain Console grok-4.5: %#v", ordinary)
+	}
+}
+
 func TestRouteTargetSeedUsesSessionSignalsAndSoftMessageAnchor(t *testing.T) {
 	base := Input{
 		RequestID: "request-a", ClientKey: clientkey.Key{ID: 17},

@@ -1,0 +1,34 @@
+ARG GO_VERSION=1.26.12
+ARG ALPINE_VERSION=3.23.8
+
+FROM golang:${GO_VERSION}-alpine AS verified
+ARG GO_VERSION
+COPY build/grok2api /out/grok2api
+RUN test "$(go version -m /out/grok2api | head -n 1 | awk '{print $NF}')" = "go${GO_VERSION}"
+
+FROM alpine:${ALPINE_VERSION}
+ENV TZ=Asia/Shanghai \
+    GROK2API_CONFIG_SOURCE=/run/grok2api/config.yaml
+RUN apk add --no-cache 'ca-certificates-bundle>=20261020-r0' ca-certificates su-exec tzdata && \
+    addgroup -S -g 10001 grok2api && \
+    adduser -S -D -H -u 10001 -G grok2api grok2api && \
+    mkdir -p /app/data /run/grok2api /var/lib/grok2api-quality-guard && \
+    chown -R grok2api:grok2api /app/data /run/grok2api /var/lib/grok2api-quality-guard && \
+    chmod 0700 /var/lib/grok2api-quality-guard
+WORKDIR /app
+
+ARG VCS_REF
+LABEL org.opencontainers.image.title="grok2api-search-tools" \
+      org.opencontainers.image.version="v3.2.0-local-search" \
+      org.opencontainers.image.revision="${VCS_REF}" \
+      org.opencontainers.image.description="Grok2API v3.2.0 with local search and Imagine fixes"
+
+COPY --from=verified --chmod=0755 /out/grok2api /app/grok2api
+COPY frontend/dist /app/frontend/dist
+COPY VERSION /app/VERSION
+COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/grok2api-entrypoint
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:8000/healthz >/dev/null || exit 1
+ENTRYPOINT ["/usr/local/bin/grok2api-entrypoint"]
+CMD ["/app/grok2api", "--config", "/app/config.yaml", "--listen", "0.0.0.0:8000"]

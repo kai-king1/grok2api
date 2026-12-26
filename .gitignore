@@ -27,6 +27,7 @@ Thumbs.db
 *.log
 
 # Go
+/build/
 /.gocache/
 /.gocache-*/
 /backend/grok2api

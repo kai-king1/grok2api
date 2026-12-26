@@ -1,0 +1,9 @@
+**
+!build/
+!build/grok2api
+!frontend/
+!frontend/dist/
+!frontend/dist/**
+!VERSION
+!docker/
+!docker/entrypoint.sh

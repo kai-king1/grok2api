@@ -544,7 +544,7 @@ func TestIsAllowedWorkOSHost(t *testing.T) {
 func TestNormalizeRequestStripsSearchToolsForGrok45(t *testing.T) {
 	t.Parallel()
 	spec, _ := Resolve("grok-4.5")
-	body, err := normalizeRequest([]byte(`{"input":"hi","tools":[{"type":"web_search"},{"type":"x_search"}],"tool_choice":"auto"}`), spec)
+	body, err := normalizeRequest([]byte(`{"input":"hi","tools":[{"type":"web_search"},{"type":"x_search"}],"tool_choice":"required"}`), spec)
 	if err != nil {
 		t.Fatal(err)
 	}

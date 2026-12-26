@@ -422,12 +422,8 @@ func normalizeConsoleToolChoice(payload map[string]any, retainedClientTools bool
 	}
 	if value, ok := choice.(string); ok {
 		switch strings.ToLower(strings.TrimSpace(value)) {
-		case "none", "auto":
+		case "none", "auto", "required":
 			payload["tool_choice"] = strings.ToLower(strings.TrimSpace(value))
-		case "required":
-			if !retainedClientTools {
-				payload["tool_choice"] = "auto"
-			}
 		default:
 			payload["tool_choice"] = "auto"
 		}
